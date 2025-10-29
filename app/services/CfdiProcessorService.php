@@ -114,14 +114,17 @@ class CfdiProcessorService
     {
         $cfdiData = [];
 
-        // Datos básicos del comprobante
+        // Registrar namespaces para XPath
+        $xml->registerXPathNamespace('cfdi', 'http://www.sat.gob.mx/cfd/4');
+        $xml->registerXPathNamespace('tfd', 'http://www.sat.gob.mx/TimbreFiscalDigital');
+
+        // Datos básicos del comprobante (sin namespace para atributos)
         $cfdiData['comprobante'] = [
             'version' => (string)$xml['Version'],
             'serie' => (string)$xml['Serie'],
             'folio' => (string)$xml['Folio'],
             'fecha' => (string)$xml['Fecha'],
             'subtotal' => (float)$xml['SubTotal'],
-            'descuento' => isset($xml['Descuento']) ? (float)$xml['Descuento'] : 0,
             'total' => (float)$xml['Total'],
             'moneda' => (string)$xml['Moneda'],
             'tipo_comprobante' => (string)$xml['TipoDeComprobante'],
@@ -129,73 +132,47 @@ class CfdiProcessorService
             'lugar_expedicion' => (string)$xml['LugarExpedicion'],
         ];
 
-        // Emisor
-        $cfdiData['emisor'] = [
-            'rfc' => (string)$xml->Emisor['Rfc'],
-            'nombre' => (string)$xml->Emisor['Nombre'],
-            'regimen_fiscal' => (string)$xml->Emisor['RegimenFiscal'],
-        ];
+        // Emisor usando XPath
+        $emisor = $xml->xpath('//cfdi:Emisor');
+        if (!empty($emisor)) {
+            $emisor = $emisor[0];
+            $cfdiData['emisor'] = [
+                'rfc' => (string)$emisor['Rfc'],
+                'nombre' => (string)$emisor['Nombre'],
+                'regimen_fiscal' => (string)$emisor['RegimenFiscal'],
+            ];
+        }
 
-        // Receptor
-        $cfdiData['receptor'] = [
-            'rfc' => (string)$xml->Receptor['Rfc'],
-            'nombre' => (string)$xml->Receptor['Nombre'],
-            'uso_cfdi' => (string)$xml->Receptor['UsoCFDI'],
-            'regimen_fiscal' => (string)$xml->Receptor['RegimenFiscalReceptor'],
-            'domicilio_fiscal' => (string)$xml->Receptor['DomicilioFiscalReceptor'],
-        ];
+        // Receptor usando XPath
+        $receptor = $xml->xpath('//cfdi:Receptor');
+        if (!empty($receptor)) {
+            $receptor = $receptor[0];
+            $cfdiData['receptor'] = [
+                'rfc' => (string)$receptor['Rfc'],
+                'nombre' => (string)$receptor['Nombre'],
+                'uso_cfdi' => (string)$receptor['UsoCFDI'],
+                'regimen_fiscal' => (string)$receptor['RegimenFiscalReceptor'],
+                'domicilio_fiscal' => (string)$receptor['DomicilioFiscalReceptor'],
+            ];
+        }
 
-        // Conceptos
-        
+        // Conceptos usando XPath
         $cfdiData['conceptos'] = [];
-
-      //  dd($xml->Conceptos);
-        foreach ($xml->Conceptos/*->Concepto*/ as $concepto) {
+        $conceptos = $xml->xpath('//cfdi:Conceptos/cfdi:Concepto');
+        
+        foreach ($conceptos as $concepto) {
             $cfdiData['conceptos'][] = [
                 'clave_prod_serv' => (string)$concepto['ClaveProdServ'],
                 'descripcion' => (string)$concepto['Descripcion'],
                 'cantidad' => (float)$concepto['Cantidad'],
                 'valor_unitario' => (float)$concepto['ValorUnitario'],
                 'importe' => (float)$concepto['Importe'],
-                'descuento' => isset($concepto['Descuento']) ? (float)$concepto['Descuento'] : 0,
+                'no_identificacion' => (string)$concepto['NoIdentificacion'],
+                'clave_unidad' => (string)$concepto['ClaveUnidad'],
             ];
         }
-        
-        // Complementos (Nómina)
-        $nomina = $xml->xpath('//nomina12:Nomina');
-        if (!empty($nomina)) {
-            $nomina = $nomina[0];
-            $cfdiData['nomina'] = [
-                'fecha_inicial_pago' => (string)$nomina['FechaInicialPago'],
-                'fecha_final_pago' => (string)$nomina['FechaFinalPago'],
-                'num_dias_pagados' => (float)$nomina['NumDiasPagados'],
-                'total_percepciones' => (float)$nomina['TotalPercepciones'],
-                'total_deducciones' => (float)$nomina['TotalDeducciones'],
-            ];
 
-            // Percepciones
-            $cfdiData['nomina']['percepciones'] = [];
-            foreach ($nomina->Percepciones->Percepcion as $percepcion) {
-                $cfdiData['nomina']['percepciones'][] = [
-                    'clave' => (string)$percepcion['Clave'],
-                    'concepto' => (string)$percepcion['Concepto'],
-                    'importe_gravado' => (float)$percepcion['ImporteGravado'],
-                    'importe_exento' => (float)$percepcion['ImporteExento'],
-                ];
-            }
-
-            // Deducciones
-            $cfdiData['nomina']['deducciones'] = [];
-            foreach ($nomina->Deducciones->Deduccion as $deduccion) {
-                $cfdiData['nomina']['deducciones'][] = [
-                    'clave' => (string)$deduccion['Clave'],
-                    'concepto' => (string)$deduccion['Concepto'],
-                    'importe' => (float)$deduccion['Importe'],
-                ];
-            }
-        }
-
-        // Timbre Fiscal Digital
+        // Timbre Fiscal Digital usando XPath
         $tfd = $xml->xpath('//tfd:TimbreFiscalDigital');
         if (!empty($tfd)) {
             $tfd = $tfd[0];
@@ -210,4 +187,6 @@ class CfdiProcessorService
 
         return $cfdiData;
     }
+
+  
 }

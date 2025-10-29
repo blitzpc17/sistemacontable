@@ -91,7 +91,7 @@
                                     <td>{{ $concepto['cantidad'] }}</td>
                                     <td>${{ number_format($concepto['valor_unitario'], 2) }}</td>
                                     <td>${{ number_format($concepto['importe'], 2) }}</td>
-                                    <td>${{ number_format($concepto['descuento'], 2) }}</td>
+                                    <td>${{ number_format($concepto['descuento']??0, 2) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

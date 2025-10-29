@@ -53,11 +53,10 @@ class CfdiController extends Controller
     }
 
     // Procesar archivo individual (para mostrar detalles)
-    public function showFileDetails($filePath)
+    public function showFileDetails(Request $request)
     {
-        dd($filePath);
         try {
-            $decodedFilePath = urldecode($filePath);
+            $decodedFilePath = urldecode($request->filePath);
             $cfdiData = $this->cfdiProcessor->processCfdiFromFile($decodedFilePath);
             
             return view('cfdi.details', [

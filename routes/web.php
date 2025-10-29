@@ -28,7 +28,7 @@ Route::prefix('cfdi')->group(function () {
 
       Route::get('/', [CfdiController::class, 'showForm'])->name('cfdi.form');
     Route::post('/process-folder', [CfdiController::class, 'processFolder'])->name('cfdi.process.folder');
-    Route::get('/file-details/{filePath}', [CfdiController::class, 'showFileDetails'])->name('cfdi.file.details');
+    Route::get('/file-details', [CfdiController::class, 'showFileDetails'])->name('cfdi.file.details');
 
 
       // Mantener las rutas API si las necesitas
