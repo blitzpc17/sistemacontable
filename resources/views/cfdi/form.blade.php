@@ -24,15 +24,14 @@
 
                 <div class="text-center mb-4">
                     <div class="folder-icon">📁</div>
-                    <h4>Selecciona una carpeta para procesar archivos XML</h4>
+                    <h4>Subir archivos .rar o .zip para su extracción y lectura.</h4>
                 </div>
 
-                <form action="{{ route('cfdi.process.folder') }}" method="POST">
+                <form action="{{ route('cfdi.process.folder') }}" enctype="multipart/form-data" method="POST">
                     @csrf
                     <div class="mb-3">
-                        <label for="folder_path" class="form-label">Ruta de la carpeta:</label>
-                        <input type="text" class="form-control" id="folder_path" name="folder_path" 
-                               placeholder="Ej: C:\Users\Usuario\Documents\CFDI o /home/usuario/cfdi" 
+                        <label for="folder_path" class="form-label">Agregue su archivo .zip o .rar:</label>
+                        <input type="file" class="form-control" id="folder_path" name="compressed_file"                                
                                value="{{ old('folder_path') }}" required>
                         <div class="form-text">
                             Ingresa la ruta completa de la carpeta que contiene los archivos XML
@@ -46,14 +45,7 @@
                     </div>
                 </form>
 
-                <div class="mt-4">
-                    <h5>Ejemplos de rutas:</h5>
-                    <ul>
-                        <li><strong>Windows:</strong> C:\Users\TuUsuario\Documents\CFDI</li>
-                        <li><strong>Linux/Mac:</strong> /home/tuusuario/documentos/cfdi</li>
-                        <li><strong>Proyecto Laravel:</strong> {{ base_path('storage/cfdi') }}</li>
-                    </ul>
-                </div>
+                
             </div>
         </div>
     </div>

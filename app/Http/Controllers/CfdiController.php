@@ -6,6 +6,10 @@ use Illuminate\Http\Request;
 use App\Services\CfdiProcessorService;
 use Illuminate\Support\Facades\Storage;
 
+use Illuminate\Support\Str;
+use ZipArchive;
+use RarArchive;
+
 class CfdiController extends Controller
 {
     protected $cfdiProcessor;
@@ -24,17 +28,73 @@ class CfdiController extends Controller
     // Procesar carpeta
     public function processFolder(Request $request)
     {
+
+        
         $request->validate([
+            'compressed_file' => 'required|file|mimes:zip,rar|max:10240', // 10MB máximo
+        ]);     
+
+     /*   $request->validate([
             'folder_path' => 'required|string'
-        ]);
+        ]);*/
 
         try {
-            $folderPath = $request->folder_path;
+
+
+            $file = $request->file('compressed_file');
+            //dd($file);
+            $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+            $extension = $file->getClientOriginalExtension();
+            
+            // Crear nombre único para la carpeta de destino
+            $folderName = Str::slug($originalName) . '_' . uniqid();
+            $extractPath = storage_path('app/public/extracted/' . $folderName);
+            
+            // Crear directorio si no existe
+            if (!file_exists($extractPath)) {
+                mkdir($extractPath, 0755, true);
+            }
+
+            // Guardar archivo temporalmente
+            $tempPath = $file->storeAs('temp', $folderName . '.' . $extension);
+
+            // Descomprimir según la extensión
+            if ($extension === 'zip') {
+                $success = $this->extractZip(storage_path('app/' . $tempPath), $extractPath);
+            } elseif ($extension === 'rar') {
+                $success = $this->extractRar(storage_path('app/' . $tempPath), $extractPath);
+            } else {
+                throw new \Exception('Formato de archivo no soportado');
+            }
+
+            if (!$success) {
+                throw new \Exception('Error al descomprimir el archivo');
+            }
+
+            // Eliminar archivo temporal
+            Storage::delete($tempPath);
+
+            // Obtener lista de archivos extraídos
+            $extractedFiles = $this->getExtractedFiles($extractPath);
+
+            $folderPath = 'extracted/' . $folderName;
+
+            if(count($extractedFiles)>0){
+                $prePAth =$extractedFiles[0]["path"];
+                $prePAth =  str_replace('\\', '/', $prePAth);
+                $prePAth = explode("/",$prePAth);
+                //dd( $prePAth[count($prePAth)-2]);
+                $folderPath .="/".   $prePAth[count($prePAth)-2];
+            }
+
+
+        //   dd($folderPath);
+
             
             // Verificar si la carpeta existe
-            if (!is_dir($folderPath)) {
+        /*    if (!is_dir($folderPath)) {
                 return back()->with('error', 'La carpeta no existe: ' . $folderPath);
-            }
+            }*/
 
             $results = $this->cfdiProcessor->processCfdiFromFolder($folderPath);
             
@@ -48,8 +108,129 @@ class CfdiController extends Controller
             ]);
             
         } catch (\Exception $e) {
+            dd($e);
+            Log::error($e);
             return back()->with('error', 'Error: ' . $e->getMessage());
         }
+    }
+
+
+    private function extractZip($zipPath, $extractPath)
+    {
+        $zip = new ZipArchive();
+        
+        if ($zip->open($zipPath) === TRUE) {
+            $zip->extractTo($extractPath);
+            $zip->close();
+            return true;
+        }
+        
+        return false;
+    }
+
+    private function extractRar($rarPath, $extractPath)
+    {
+        // Verificar si la extensión RAR está disponible
+        if (!class_exists('RarArchive')) {
+            throw new \Exception('La extensión RAR no está disponible en este servidor');
+        }
+
+        $rar = RarArchive::open($rarPath);
+        
+        if ($rar === FALSE) {
+            return false;
+        }
+
+        $entries = $rar->getEntries();
+        
+        if ($entries === FALSE) {
+            $rar->close();
+            return false;
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry->isDirectory()) {
+                continue;
+            }
+            
+            $entry->extract($extractPath);
+        }
+
+        $rar->close();
+        return true;
+    }
+
+    private function getExtractedFiles($path)
+    {
+        $files = [];
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($path, \RecursiveDirectoryIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST
+        );
+
+        foreach ($iterator as $file) {
+            if ($file->isFile()) {
+                $relativePath = str_replace($path . '/', '', $file->getPathname());
+                $files[] = [
+                    'name' => $file->getFilename(),
+                    'path' => $relativePath,
+                    'size' => $this->formatBytes($file->getSize()),
+                    'extension' => $file->getExtension()
+                ];
+            }
+        }
+
+        return $files;
+    }
+
+    private function formatBytes($bytes, $precision = 2)
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $bytes = max($bytes, 0);
+        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = min($pow, count($units) - 1);
+        $bytes /= pow(1024, $pow);
+
+        return round($bytes, $precision) . ' ' . $units[$pow];
+    }
+
+    private function deleteDirectory($dir)
+    {
+        if (!file_exists($dir)) {
+            return true;
+        }
+
+        if (!is_dir($dir)) {
+            return unlink($dir);
+        }
+
+        foreach (scandir($dir) as $item) {
+            if ($item == '.' || $item == '..') {
+                continue;
+            }
+
+            if (!$this->deleteDirectory($dir . DIRECTORY_SEPARATOR . $item)) {
+                return false;
+            }
+        }
+
+        return rmdir($dir);
+    }
+
+    public function listExtractedFiles($folder)
+    {
+        $extractPath = storage_path('app/public/extracted/' . $folder);
+        
+        if (!file_exists($extractPath)) {
+            return response()->json(['error' => 'Carpeta no encontrada'], 404);
+        }
+
+        $files = $this->getExtractedFiles($extractPath);
+
+        return response()->json([
+            'folder' => $folder,
+            'files' => $files
+        ]);
     }
 
     // Procesar archivo individual (para mostrar detalles)

@@ -1,6 +1,5 @@
 <?php
 
-
 namespace App\Services;
 
 use SimpleXMLElement;
@@ -9,80 +8,89 @@ use Illuminate\Support\Facades\Storage;
 
 class CfdiProcessorService
 {
-
     public function processCfdiFromFolder($folderPath)
-    {
-        if (!is_dir($folderPath)) {
-            throw new \Exception("La carpeta no existe: {$folderPath}");
-        }
-
-        $results = [];
-        $files = scandir($folderPath);
-
-        foreach ($files as $file) {
-            if (pathinfo($file, PATHINFO_EXTENSION) === 'xml') {
-                $filePath = $folderPath . '/' . $file;
-                
-                try {
-                    $cfdiData = $this->processCfdiFromFile($filePath);
-                    $results[] = [
-                        'file_name' => $file,
-                        'file_path' => $filePath,
-                        'success' => true,
-                        'data' => $cfdiData
-                    ];
-                } catch (\Exception $e) {
-
- logger()->error("Error extrayendo datos CFDI", [
-                'error' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]);
-
-                    $results[] = [
-                        'file_name' => $file,
-                        'file_path' => $filePath,
-                        'success' => false,
-                        'error' => $e->getMessage()
-                    ];
-                }
-            }
-        }
-
-        return $results;
+{
+    //$folderPath = "extracted/10-oct_690ce2c278e07/10 OCT";
+   // dd($folderPath);
+    // Normalizar la ruta para Storage (usar / en lugar de \)
+    
+    // Especificar el disco 'public'
+    if (!Storage::disk('public')->exists($folderPath)) {
+        throw new \Exception("La carpeta no existe: {$folderPath}");
     }
 
-    public function getFolderXmlFiles($folderPath)
-    {
-        if (!is_dir($folderPath)) {
-            throw new \Exception("La carpeta no existe: {$folderPath}");
-        }
+    $results = [];
+    $files = Storage::disk('public')->files($folderPath);
 
-        $xmlFiles = [];
-        $files = scandir($folderPath);
+    foreach ($files as $file) {
+        if (pathinfo($file, PATHINFO_EXTENSION) === 'xml') {
+            try {
+                $cfdiData = $this->processCfdiFromFile($file);
+                $results[] = [
+                    'file_name' => basename($file),
+                    'file_path' => $file,
+                    'success' => true,
+                    'data' => $cfdiData
+                ];
+            } catch (\Exception $e) {
+                logger()->error("Error extrayendo datos CFDI", [
+                    'error' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine()
+                ]);
 
-        foreach ($files as $file) {
-            if (pathinfo($file, PATHINFO_EXTENSION) === 'xml') {
-                $xmlFiles[] = [
-                    'name' => $file,
-                    'path' => $folderPath . '/' . $file,
-                    'size' => filesize($folderPath . '/' . $file)
+                $results[] = [
+                    'file_name' => basename($file),
+                    'file_path' => $file,
+                    'success' => false,
+                    'error' => $e->getMessage()
                 ];
             }
         }
-
-        return $xmlFiles;
     }
 
-    public function processCfdiFromFile($filePath)
-    {
-        if (!file_exists($filePath)) {
-            throw new \Exception("Archivo no encontrado: {$filePath}");
+    return $results;
+}
+
+public function getFolderXmlFiles($folderPath)
+{
+    // Normalizar la ruta para Storage
+    $folderPath = str_replace('\\', '/', $folderPath);
+    
+    // Especificar el disco 'public'
+    if (!Storage::disk('public')->exists($folderPath)) {
+        throw new \Exception("La carpeta no existe: {$folderPath}");
+    }
+
+    $xmlFiles = [];
+    $files = Storage::disk('public')->files($folderPath);
+
+    foreach ($files as $file) {
+        if (pathinfo($file, PATHINFO_EXTENSION) === 'xml') {
+            $xmlFiles[] = [
+                'name' => basename($file),
+                'path' => $file,
+                'size' => Storage::disk('public')->size($file)
+            ];
         }
-
-        $xmlContent = file_get_contents($filePath);
-        return $this->processCfdiFromString($xmlContent);
     }
+
+    return $xmlFiles;
+}
+
+public function processCfdiFromFile($filePath)
+{
+    // Normalizar la ruta para Storage
+    $filePath = str_replace('\\', '/', $filePath);
+    
+    // Especificar el disco 'public'
+    if (!Storage::disk('public')->exists($filePath)) {
+        throw new \Exception("Archivo no encontrado: {$filePath}");
+    }
+
+    $xmlContent = Storage::disk('public')->get($filePath);
+    return $this->processCfdiFromString($xmlContent);
+}
 
     public function processCfdiFromString($xmlString)
     {
@@ -187,6 +195,4 @@ class CfdiProcessorService
 
         return $cfdiData;
     }
-
-  
 }
